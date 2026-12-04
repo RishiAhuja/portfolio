@@ -20,7 +20,7 @@ const AdminApp: React.FC = () => {
           const session = await verifyAdminSession(storedToken);
           if (session) {
             setToken(storedToken);
-            setEmail(storedEmail);
+            setEmail(session.email);
             setIsAuthenticated(true);
           } else {
             // Invalid session, clear storage

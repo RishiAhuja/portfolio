@@ -4,6 +4,7 @@ import GalleryEditor from './GalleryEditorV2';
 import ResumeManager from './ResumeManager';
 import BlurbEditor from './BlurbEditor';
 import CommentsReview from './CommentsReview';
+import GymLogger from './gym/GymLogger';
 
 interface AdminDashboardProps {
   token: string;
@@ -16,6 +17,7 @@ const SECTIONS = [
   { id: 'resumes', label: 'Résumés', lede: 'Upload a new version; the résumé links on rishia.in always open the latest.' },
   { id: 'blurbs', label: 'Blurbs', lede: 'Write a blurb, upload its images, and export the JSON for rishia.in.' },
   { id: 'comments', label: 'Comments', lede: 'New comments on rishia.in blurbs stay hidden until you approve them here.' },
+  { id: 'gym', label: 'Gym', lede: '' },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -64,11 +66,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, email, onLogout 
 
       <main className="admin-main wrap" id="main-content">
         <h1 className="admin-section-title">{section.label}</h1>
-        <p className="admin-section-lede">{section.lede}</p>
+        {section.lede && <p className="admin-section-lede">{section.lede}</p>}
         {active === 'gallery' && <GalleryEditor token={token} />}
         {active === 'resumes' && <ResumeManager token={token} />}
         {active === 'blurbs' && <BlurbEditor token={token} />}
         {active === 'comments' && <CommentsReview token={token} />}
+        {active === 'gym' && <GymLogger token={token} email={email} />}
       </main>
     </>
   );
