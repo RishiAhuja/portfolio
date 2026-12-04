@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, ChevronRight, Dumbbell, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, CalendarDays, ChevronRight, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   displayDate, exerciseKey, setCountLabel, today, type GymExercise, type GymLibrary, type GymRoutine, type GymSet,
   type GymWorkout,
 } from '../../../lib/gym';
-import GymDialog from './GymDialog';
+import GymScreen from './GymScreen';
 import WorkoutEditor from './WorkoutEditor';
 import useGymJournal, { GymRequestError, useGymRequest } from './useGymJournal';
 import { beginWorkoutDraft, type WorkoutDraft } from './workoutDraft';
@@ -57,6 +57,7 @@ export default function GymLogger({ token, email }: { token: string; email: stri
   const [savingRoutine, setSavingRoutine] = useState(false);
   const [lastSavedId, setLastSavedId] = useState<string>();
   const [resolving, setResolving] = useState(false);
+  const routineTrigger = useRef<HTMLElement | null>(null);
   const request = useGymRequest(token);
 
   const applyWorkout = useCallback((workout: GymWorkout) => {
@@ -206,7 +207,15 @@ export default function GymLogger({ token, email }: { token: string; email: stri
     }
   };
 
+  const leaveRoutineScreen = () => {
+    if (savingRoutine) return;
+    setRoutineDraft(undefined);
+    setRemoving(undefined);
+    window.requestAnimationFrame(() => routineTrigger.current?.focus());
+  };
+
   const saveAsRoutine = (workout: GymWorkout) => {
+    routineTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActionError('');
     setRoutineDraft({
       id: crypto.randomUUID(),
@@ -226,6 +235,10 @@ export default function GymLogger({ token, email }: { token: string; email: stri
       setLibrary(current => ({ ...current, routines: [routine, ...current.routines] }));
       setRoutineDraft(undefined);
       if (!editor) setView('Routines');
+      window.requestAnimationFrame(() => {
+        if (editor) routineTrigger.current?.focus();
+        else document.getElementById('gym-routines-title')?.focus();
+      });
     } catch {
       setActionError('Couldn’t save the routine. Try again when you’re online.');
     } finally {
@@ -240,6 +253,7 @@ export default function GymLogger({ token, email }: { token: string; email: stri
       await request(`?routine=${routine.id}`, { method: 'DELETE' });
       setLibrary(current => ({ ...current, routines: current.routines.filter(item => item.id !== routine.id) }));
       setRemoving(undefined);
+      window.requestAnimationFrame(() => document.getElementById('gym-routines-title')?.focus());
     } catch {
       setActionError('Couldn’t remove the routine. Try again when you’re online.');
     } finally {
@@ -261,152 +275,160 @@ export default function GymLogger({ token, email }: { token: string; email: stri
 
   return (
     <div className="gym-logger">
-      {(journal.deviceError || draftError) && <p role="alert" className="gym-error">{journal.deviceError || draftError}</p>}
-      {pending.length > 0 && <div className="gym-sync">
-        <span role="status">{syncText}</span>
-        {pending.some(change => !change.conflict) && syncState !== 'syncing' && (
-          <button type="button" className="gym-button gym-quiet" onClick={() => void journal.sync()}>Retry sync</button>
-        )}
-      </div>}
-      {conflict && (
-        <div className="gym-notice">
-          <p><strong>{conflict.draft.title}</strong> changed on another device. Choose which version to keep.</p>
-          <div className="gym-actions">
-            <button type="button" className="gym-button" disabled={resolving}
-              onClick={() => void resolve(conflict.draft.id, false)}>Use saved version</button>
-            <button type="button" className="gym-button" disabled={resolving}
-              onClick={() => void resolve(conflict.draft.id, true)}>Keep this device’s version</button>
+      <div hidden={Boolean(routineDraft || removing)}>
+        {(journal.deviceError || draftError) && <p role="alert" className="gym-error">{journal.deviceError || draftError}</p>}
+        {pending.length > 0 && <div className="gym-sync">
+          <span role="status">{syncText}</span>
+          {pending.some(change => !change.conflict) && syncState !== 'syncing' && (
+            <button type="button" className="gym-button gym-quiet" onClick={() => void journal.sync()}>Retry sync</button>
+          )}
+        </div>}
+        {conflict && (
+          <div className="gym-notice">
+            <p><strong>{conflict.draft.title}</strong> changed on another device. Choose which version to keep.</p>
+            <div className="gym-actions">
+              <button type="button" className="gym-button" disabled={resolving}
+                onClick={() => void resolve(conflict.draft.id, false)}>Use saved version</button>
+              <button type="button" className="gym-button" disabled={resolving}
+                onClick={() => void resolve(conflict.draft.id, true)}>Keep this device’s version</button>
+            </div>
+            {actionError && <p role="alert" className="gym-error">{actionError}</p>}
           </div>
-          {actionError && <p role="alert" className="gym-error">{actionError}</p>}
-        </div>
-      )}
-      {editor ? (
-        <WorkoutEditor key={editor.base.id} draft={editor} history={history} library={library.exercises}
-          recent={recent} update={changeDraft} save={save} discard={() => discard(editor)}
-          close={() => setEditor(undefined)} saveRoutine={() => saveAsRoutine(editor.base)} />
-      ) : (
-        <>
-          <nav className="gym-nav" aria-label="Gym sections">
-            {views.map(item => <button key={item} type="button" className="gym-button"
-              aria-current={view === item ? 'page' : undefined} onClick={() => setView(item)}>{item}</button>)}
-          </nav>
-          {loadError && <div className="gym-notice gym-row">
-            <p>{loadError}</p>
-            <button type="button" className="gym-button" disabled={loading} onClick={() => void refresh()}>Retry</button>
-          </div>}
-          {view === 'Today' && (
-            <div className="gym-stack">
-              {lastSaved && (
-                <section className="gym-notice gym-row">
-                  <p><strong>{journal.journal[lastSaved.id] ? 'Workout queued to sync' : 'Workout saved'}</strong><br />
-                    {setCountLabel(lastSaved)}{lastSaved.durationMinutes ? ` · ${lastSaved.durationMinutes} min` : ''}</p>
-                  <button type="button" className="gym-button" onClick={() => saveAsRoutine(lastSaved)}>Save as routine</button>
+        )}
+        {editor ? (
+          <WorkoutEditor key={editor.base.id} draft={editor} history={history} library={library.exercises}
+            recent={recent} update={changeDraft} save={save} discard={() => discard(editor)}
+            close={() => setEditor(undefined)} saveRoutine={() => saveAsRoutine(editor.base)} />
+        ) : (
+          <>
+            <nav className="gym-nav" aria-label="Gym sections">
+              {views.map(item => <button key={item} type="button" className="gym-button"
+                aria-current={view === item ? 'page' : undefined} onClick={() => setView(item)}>{item}</button>)}
+            </nav>
+            {loadError && <div className="gym-notice gym-row">
+              <p>{loadError}</p>
+              <button type="button" className="gym-button" disabled={loading} onClick={() => void refresh()}>Retry</button>
+            </div>}
+            {view === 'Today' && (
+              <div className="gym-stack">
+                {lastSaved && (
+                  <section className="gym-notice gym-row">
+                    <p><strong>{journal.journal[lastSaved.id] ? 'Workout queued to sync' : 'Workout saved'}</strong><br />
+                      {setCountLabel(lastSaved)}{lastSaved.durationMinutes ? ` · ${lastSaved.durationMinutes} min` : ''}</p>
+                    <button type="button" className="gym-button" onClick={() => saveAsRoutine(lastSaved)}>Save as routine</button>
+                  </section>
+                )}
+                <section className="gym-start-card" aria-label="New workout">
+                  <h2>{displayDate(today())}</h2>
+                  <div className="gym-start-actions">
+                    <button className="gym-button gym-primary" type="button" onClick={() => log()}><Plus size={19} /> Log workout</button>
+                    {history[0] && <button className="gym-button" type="button" onClick={() => log(history[0])}>
+                      <RotateCcw size={17} /> Copy last workout
+                    </button>}
+                  </div>
                 </section>
-              )}
-              <section className="gym-start-card">
-                <div className="gym-start-icon"><Dumbbell size={24} strokeWidth={1.7} aria-hidden="true" /></div>
-                <div>
-                  <h2>Workout log</h2>
-                  <p>{displayDate(today())}</p>
-                </div>
-                <div className="gym-actions">
-                  <button className="gym-button gym-primary" type="button" onClick={() => log()}><Plus size={19} /> Log workout</button>
-                  {history[0] && <button className="gym-button" type="button" onClick={() => log(history[0])}>
-                    <RotateCcw size={17} /> Copy last workout
-                  </button>}
-                </div>
-              </section>
-              {(unfinished.length > 0 || localDrafts.length > 0) && <section>
-                <h2>Drafts</h2>
-                {localDrafts.map(draft => (
-                  <button key={draft.base.id} type="button" className="gym-picker-row"
-                    onClick={() => setEditor(draft)}>
-                    <span><strong>{draft.title.trim() || 'Workout'}</strong><small>Continue editing</small></span>
-                    <ChevronRight size={19} aria-hidden="true" />
-                  </button>
-                ))}
-                {unfinished.map(workout => <WorkoutRow key={workout.id} workout={workout} open={() => edit(workout)} />)}
-              </section>}
-              {library.routines.length > 0 && (
-                <section>
-                  <h2>Start from a routine</h2>
-                  {library.routines.slice(0, 4).map(routine => (
-                    <button key={routine.id} type="button" className="gym-picker-row" onClick={() => useRoutine(routine)}>
-                      <span>{routine.name}<small>{routine.exercises.length} exercises</small></span>
-                      <ArrowRight size={18} />
+                {(unfinished.length > 0 || localDrafts.length > 0) && <section>
+                  <h2>Drafts</h2>
+                  {localDrafts.map(draft => (
+                    <button key={draft.base.id} type="button" className="gym-picker-row"
+                      onClick={() => setEditor(draft)}>
+                      <span><strong>{draft.title.trim() || 'Workout'}</strong><small>Continue editing</small></span>
+                      <ChevronRight size={19} aria-hidden="true" />
                     </button>
                   ))}
-                </section>
-              )}
-              {history[0] && !lastSaved && (
-                <section>
-                  <h2>Last workout</h2>
-                  <WorkoutRow workout={history[0]} open={() => edit(history[0])} />
-                </section>
-              )}
-            </div>
-          )}
-          {view === 'History' && (
-            <section className="gym-stack">
-              <div className="gym-row">
-                <h2>Workout history</h2>
-                <button type="button" className="gym-button" onClick={() => log()}>
-                  <CalendarDays size={18} /> Log workout
-                </button>
+                  {unfinished.map(workout => <WorkoutRow key={workout.id} workout={workout} open={() => edit(workout)} />)}
+                </section>}
+                {library.routines.length > 0 && (
+                  <section>
+                    <h2>Start from a routine</h2>
+                    {library.routines.slice(0, 4).map(routine => (
+                      <button key={routine.id} type="button" className="gym-picker-row" onClick={() => useRoutine(routine)}>
+                        <span>{routine.name}<small>{routine.exercises.length} exercises</small></span>
+                        <ArrowRight size={18} />
+                      </button>
+                    ))}
+                  </section>
+                )}
+                {history[0] && !lastSaved && (
+                  <section>
+                    <h2>Last workout</h2>
+                    <WorkoutRow workout={history[0]} open={() => edit(history[0])} />
+                  </section>
+                )}
               </div>
-              {history.length ? <div>
-                {history.map(workout => <WorkoutRow key={workout.id} workout={workout} open={() => edit(workout)} />)}
-              </div> : <div className="gym-empty"><p>{loading ? 'Loading workouts…' : 'Saved workouts appear here.'}</p></div>}
-              {moreError && <p role="alert" className="gym-error">{moreError}</p>}
-              {library.nextOffset !== null && (
-                <button type="button" className="gym-button" disabled={loadingHistory} onClick={() => void getOlder()}>
-                  {loadingHistory ? 'Loading…' : 'Load older workouts'}
-                </button>
-              )}
-            </section>
-          )}
-          {view === 'Routines' && (
-            <section className="gym-stack">
-              <h2>Saved routines</h2>
-              {library.routines.length ? <div>
-                {library.routines.map(routine => (
-                  <div className="gym-row gym-routine-row" key={routine.id}>
-                    <div><strong>{routine.name}</strong><p>{routine.exercises.length} exercises</p></div>
-                    <div className="gym-actions">
-                      <button type="button" className="gym-button" onClick={() => useRoutine(routine)}>Use routine</button>
-                      <button type="button" className="gym-icon" aria-label={`Remove routine ${routine.name}`}
-                        onClick={() => { setActionError(''); setRemoving(routine); }}><Trash2 size={18} /></button>
+            )}
+            {view === 'History' && (
+              <section className="gym-stack">
+                <div className="gym-row gym-history-heading">
+                  <h2>Workout history</h2>
+                  <button type="button" className="gym-button" onClick={() => log()}>
+                    <CalendarDays size={18} /> Log workout
+                  </button>
+                </div>
+                {history.length ? <div>
+                  {history.map(workout => <WorkoutRow key={workout.id} workout={workout} open={() => edit(workout)} />)}
+                </div> : <div className="gym-empty"><p>{loading ? 'Loading workouts…' : 'Saved workouts appear here.'}</p></div>}
+                {moreError && <p role="alert" className="gym-error">{moreError}</p>}
+                {library.nextOffset !== null && (
+                  <button type="button" className="gym-button" disabled={loadingHistory} onClick={() => void getOlder()}>
+                    {loadingHistory ? 'Loading…' : 'Load older workouts'}
+                  </button>
+                )}
+              </section>
+            )}
+            {view === 'Routines' && (
+              <section className="gym-stack">
+                <h2 id="gym-routines-title" tabIndex={-1}>Saved routines</h2>
+                {library.routines.length ? <div>
+                  {library.routines.map(routine => (
+                    <div className="gym-row gym-routine-row" key={routine.id}>
+                      <div><strong>{routine.name}</strong><p>{routine.exercises.length} exercises</p></div>
+                      <div className="gym-actions">
+                        <button type="button" className="gym-button" onClick={() => useRoutine(routine)}>Use routine</button>
+                        <button type="button" className="gym-icon" aria-label={`Remove routine ${routine.name}`}
+                          onClick={event => {
+                            routineTrigger.current = event.currentTarget;
+                            setActionError('');
+                            setRemoving(routine);
+                          }}><Trash2 size={18} /></button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div> : <div className="gym-empty"><p>{loading ? 'Loading routines…' : 'Save any workout as a routine to use its exercises again.'}</p></div>}
-            </section>
-          )}
-        </>
-      )}
+                  ))}
+                </div> : <div className="gym-empty"><p>{loading ? 'Loading routines…' : 'Save any workout as a routine to use its exercises again.'}</p></div>}
+              </section>
+            )}
+          </>
+        )}
+      </div>
       {routineDraft && (
-        <GymDialog title="Save as routine" close={() => { if (!savingRoutine) setRoutineDraft(undefined); }}>
+        <GymScreen title="Save as routine" back={leaveRoutineScreen}
+          backLabel={editor ? 'Back to workout' : 'Back to Gym'} busy={savingRoutine}>
           <form className="gym-form" onSubmit={addRoutine}>
             <label>Routine name<input value={routineDraft.name} maxLength={80} required
               onChange={event => setRoutineDraft({ ...routineDraft, name: event.target.value })} /></label>
-            <p>{routineDraft.exercises.map(exercise => exercise.name).join(' · ')}</p>
+            <ul className="gym-routine-exercises" aria-label="Exercises in this routine">
+              {routineDraft.exercises.map((exercise, index) => <li key={index}>{exercise.name}</li>)}
+            </ul>
             {actionError && <p role="alert" className="gym-error">{actionError}</p>}
             <button className="gym-button gym-primary" disabled={savingRoutine || !routineDraft.name.trim()}>
               {savingRoutine ? 'Saving…' : 'Save routine'}
             </button>
           </form>
-        </GymDialog>
+        </GymScreen>
       )}
       {removing && (
-        <GymDialog title="Remove this routine?" close={() => { if (!savingRoutine) setRemoving(undefined); }}>
-          <p>Your logged workouts will stay in history.</p>
-          {actionError && <p role="alert" className="gym-error">{actionError}</p>}
-          <div className="gym-actions gym-dialog-action">
-            <button type="button" disabled={savingRoutine} className="gym-button" onClick={() => setRemoving(undefined)}>Keep routine</button>
-            <button type="button" disabled={savingRoutine} className="gym-button gym-danger"
-              onClick={() => void removeRoutine(removing)}>Remove routine</button>
+        <GymScreen title="Remove this routine?" back={leaveRoutineScreen} backLabel="Back to routines" busy={savingRoutine}>
+          <div className="gym-confirmation">
+            <p>Your saved workouts will stay in history.</p>
+            {actionError && <p role="alert" className="gym-error">{actionError}</p>}
+            <div className="gym-confirm-actions">
+              <button type="button" disabled={savingRoutine} className="gym-button gym-outline"
+                onClick={leaveRoutineScreen}>Keep routine</button>
+              <button type="button" disabled={savingRoutine} className="gym-button gym-danger"
+                onClick={() => void removeRoutine(removing)}>Remove routine</button>
+            </div>
           </div>
-        </GymDialog>
+        </GymScreen>
       )}
     </div>
   );
