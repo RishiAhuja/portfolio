@@ -6,12 +6,11 @@ import {
 } from '../../../lib/gym';
 import GymDialog from './GymDialog';
 
-export default function ExercisePicker({ recent, library, select, close, replacing }: {
+export default function ExercisePicker({ recent, library, select, close }: {
   recent: GymExercise[];
   library: GymExercise[];
   select: (exercise: GymExercise) => void;
   close: () => void;
-  replacing: boolean;
 }) {
   const [search, setSearch] = useState('');
   const [custom, setCustom] = useState(false);
@@ -39,7 +38,7 @@ export default function ExercisePicker({ recent, library, select, close, replaci
   };
 
   return (
-    <GymDialog title={custom ? 'New exercise' : replacing ? 'Swap exercise' : 'Add exercise'} close={close}>
+    <GymDialog title={custom ? 'New exercise' : 'Add exercise'} close={close}>
       {custom ? (
         <form className="gym-form" onSubmit={create}>
           <label>Name<input value={search} onChange={event => setSearch(event.target.value)}
@@ -52,7 +51,7 @@ export default function ExercisePicker({ recent, library, select, close, replaci
             <option value="">Choose later</option>
             {MUSCLE_GROUPS.map(item => <option key={item}>{item}</option>)}
           </select></label>
-          <button className="gym-button gym-primary" disabled={!search.trim()}>{replacing ? 'Swap exercise' : 'Add exercise'}</button>
+          <button className="gym-button gym-primary" disabled={!search.trim()}>Add exercise</button>
         </form>
       ) : (
         <>

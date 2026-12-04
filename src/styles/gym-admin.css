@@ -172,53 +172,49 @@ body:has(.gym-dialog[open]) { overflow: hidden; }
 .gym-routine-row p { color: var(--gym-subtle); font-size: 0.82rem; }
 
 .gym-editor-top { border-top: 1px solid var(--gym-line); }
-.gym-workout-heading { margin-block: 0.6rem 0.85rem; overflow-wrap: anywhere; }
+.gym-workout-heading { margin-block: 0.6rem 0.85rem; }
 .gym-workout-heading h2 { font-size: clamp(1.5rem, 7vw, 2rem); }
-.gym-workout-heading p { margin-top: 0.2rem; color: var(--gym-subtle); font-size: 0.88rem; }
-.gym-exercise-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 0.5rem;
-}
-.gym-exercise-strip {
-  display: flex;
-  flex: 1;
+
+.gym-workout-form { display: grid; gap: 0.9rem; }
+.gym-workout-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.7rem; }
+.gym-workout-fields label, .gym-batch-row label {
+  display: grid;
+  justify-items: stretch;
+  gap: 0.3rem;
   min-width: 0;
-  gap: 0.45rem;
-  overflow-x: auto;
-  padding: 4px 3px;
-  margin-inline: -3px;
-  scrollbar-width: thin;
+  font-size: 0.83rem;
+  font-weight: 600;
 }
-.gym-chip { flex: 0 0 auto; max-width: 15rem; border-radius: 999px; overflow-wrap: anywhere; }
-.gym-chip[aria-pressed='true'] { border-color: #aac2e7; background: #e7eef9; color: var(--gym-blue); }
-.gym-chip small { min-width: 1.25rem; padding: 0.05rem 0.27rem; border-radius: 999px; background: white; }
-.gym-add { border: 1px dashed #a9b8cb; background: white; color: var(--gym-blue); }
+.gym-workout-details summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 0.65rem;
+  color: var(--gym-subtle);
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+.gym-workout-details .gym-form { padding-block: 0.35rem 0.5rem; }
+.gym-exercises { display: grid; gap: 0.75rem; }
+.gym-exercises:empty { display: none; }
 
 .gym-exercise-card {
-  margin-top: 0.35rem;
-  padding: clamp(0.85rem, 3vw, 1.2rem);
+  padding: clamp(0.7rem, 3vw, 1.15rem);
   border: 1px solid var(--gym-line);
   border-radius: 12px;
 }
-.gym-exercise-card h3 { overflow-wrap: anywhere; font-size: clamp(1.1rem, 5vw, 1.35rem); }
-.gym-exercise-card header p { margin-top: 0.2rem; color: var(--gym-subtle); font-size: 0.82rem; }
-.gym-exercise-head .gym-actions { flex-wrap: nowrap; gap: 0.15rem; }
-.gym-rest { padding-inline: 0.45rem; font-variant-numeric: tabular-nums; }
-.gym-set-form { display: grid; gap: 0.65rem; margin-top: 0.75rem; }
-.gym-set-fields { display: flex; gap: 0.65rem; }
-.gym-set-fields label { flex: 1; min-width: 0; }
-.gym-set-fields input { min-height: 50px; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-.gym-log-button { min-height: 48px; }
-.gym-logged { margin-top: 0.75rem; }
-.gym-logged-header { min-height: 44px; }
-.gym-logged ol { padding: 0; list-style: none; }
-.gym-logged li:first-child { border-top: 1px solid var(--gym-line); }
-.gym-logged li > button { justify-content: flex-start; }
-.gym-logged li svg { margin-left: auto; }
-.gym-set-index { width: 1.35rem; text-align: center; color: var(--gym-subtle); font-variant-numeric: tabular-nums; }
-.gym-editor-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.75rem; }
+.gym-exercise-card h3 { overflow-wrap: anywhere; font-size: clamp(1.06rem, 5vw, 1.25rem); }
+.gym-exercise-head { margin-bottom: 0.25rem; }
+.gym-batch-row { display: flex; align-items: end; gap: 0.45rem; padding-block: 0.3rem; }
+.gym-batch-row + .gym-batch-row { margin-top: 0.3rem; }
+.gym-batch-row label { flex: 1 1 0; }
+.gym-batch-row label:first-child { max-width: 5rem; }
+.gym-batch-row input { padding-inline: 0.55rem; font-size: 1.08rem; font-variant-numeric: tabular-nums; }
+.gym-remove-row { flex: 0 0 44px; color: var(--gym-subtle); }
+.gym-batch-actions { margin-top: 0.3rem; gap: 0.25rem; }
+
+.gym-workout-submit { display: grid; margin-top: 0.2rem; }
+.gym-workout-submit button { min-height: 48px; }
+.gym-discard { margin-top: 0.65rem; }
 
 @media (max-width: 600px) {
   .admin-header .admin-nav {
@@ -243,5 +239,12 @@ body:has(.gym-dialog[open]) { overflow: hidden; }
     border-radius: 15px 15px 0 0;
   }
   .gym-dialog-content { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .gym-workout-submit {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding-block: 0.4rem max(0.4rem, env(safe-area-inset-bottom));
+    background: var(--bg, white);
+  }
   .gym-start-card .gym-actions, .gym-start-card .gym-button { width: 100%; }
 }
