@@ -10,6 +10,11 @@ export const prerender = false;
 
 const PAGE_SIZE = 30;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const isWorkoutDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 
 const workoutFields = `
   id, revision, title, workout_date, started_at, completed_at, duration_minutes, notes, discarded,
@@ -75,12 +80,15 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   const offset = Number(url.searchParams.get('offset') ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0) return invalid();
+  const date = url.searchParams.get('date');
+  if (date !== null && !isWorkoutDate(date)) return invalid();
 
-  const historyQuery = workouts().eq('discarded', false).not('completed_at', 'is', null)
+  const completed = workouts().eq('discarded', false).not('completed_at', 'is', null);
+  const historyQuery = (date === null ? completed : completed.eq('workout_date', date))
     .order('workout_date', { ascending: false }).order('started_at', { ascending: false })
     .order('id', { ascending: false }).range(offset, offset + PAGE_SIZE).overrideTypes<WorkoutRow[], { merge: false }>();
 
-  if (offset > 0) {
+  if (date !== null || offset > 0) {
     const { data, error } = await historyQuery;
     if (error) return unavailable();
     return response({
@@ -138,8 +146,7 @@ const isTimestamp = (value: unknown): value is string =>
 function workoutFrom(input: GymWorkout | undefined) {
   if (!input || !isId(input.id) || !isId(input.revision) ||
     typeof input.title !== 'string' || !input.title.trim() || input.title.length > 80 ||
-    typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
-    !isTimestamp(`${input.date}T00:00:00Z`) || new Date(`${input.date}T00:00:00Z`).toISOString().slice(0, 10) !== input.date ||
+    !isWorkoutDate(input.date) ||
     !isTimestamp(input.startedAt) ||
     (input.completedAt !== null && (!isTimestamp(input.completedAt) || Date.parse(input.completedAt) < Date.parse(input.startedAt))) ||
     (input.durationMinutes !== null && !isInteger(input.durationMinutes, 1, 1440)) ||

@@ -104,6 +104,36 @@ html:has(.gym-logger) { scroll-behavior: auto; }
   background: var(--gym-paper);
 }
 .gym-start-card h2 { font-size: 1.22rem; }
+.gym-share-trigger { flex: none; }
+.gym-history-days { display: grid; gap: 1.1rem; }
+.gym-history-days > section > .gym-row { padding-inline-start: 0.4rem; }
+.gym-share-card { display: grid; justify-items: center; gap: 0.9rem; }
+.gym-share-formats, .gym-share-actions {
+  display: grid;
+  width: min(100%, 26rem);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.gym-share-formats {
+  padding: 0.2rem;
+  border: 1px solid var(--gym-line);
+  border-radius: 14px;
+  background: var(--gym-paper);
+}
+.gym-share-formats .gym-button { background: transparent; }
+.gym-share-formats .gym-button[aria-pressed="true"] { background: #fff; border-color: var(--gym-line); color: var(--gym-blue); }
+.gym-share-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--gym-line);
+  border-radius: 5px;
+}
+.gym-share-preview--portrait { max-width: 26rem; }
+.gym-share-actions a { text-decoration: none; }
+.gym-share-actions a.gym-primary { color: #fff; }
+.gym-share-note { max-width: 26rem; color: var(--gym-subtle); font-size: 0.83rem; }
 .gym-start-actions, .gym-confirm-actions {
   display: grid;
   grid-auto-flow: column;

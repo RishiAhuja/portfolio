@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, ChevronRight, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronRight, Plus, RotateCcw, Share, Trash2 } from 'lucide-react';
 import {
   displayDate, exerciseKey, setCountLabel, today, type GymExercise, type GymLibrary, type GymRoutine, type GymSet,
   type GymWorkout,
 } from '../../../lib/gym';
 import GymScreen from './GymScreen';
 import WorkoutEditor from './WorkoutEditor';
+import WorkoutShareCard from './WorkoutShareCard';
 import useGymJournal, { GymRequestError, useGymRequest } from './useGymJournal';
 import { beginWorkoutDraft, type WorkoutDraft } from './workoutDraft';
 import '../../../styles/gym-admin.css';
@@ -28,14 +29,23 @@ function orderWorkouts(a: GymWorkout, b: GymWorkout) {
   return b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt);
 }
 
-function WorkoutRow({ workout, open }: { workout: GymWorkout; open: () => void }) {
+function WorkoutRow({ workout, open, showDate = true }: { workout: GymWorkout; open: () => void; showDate?: boolean }) {
   return (
     <button type="button" className="gym-picker-row gym-workout-row" onClick={open}>
       <span>
         <strong>{workout.title}</strong>
-        <small>{displayDate(workout.date)} · {setCountLabel(workout)}{workout.durationMinutes ? ` · ${workout.durationMinutes} min` : ''}</small>
+        <small>{showDate && `${displayDate(workout.date)} · `}{setCountLabel(workout)}{workout.durationMinutes ? ` · ${workout.durationMinutes} min` : ''}</small>
       </span>
       <ChevronRight size={19} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ShareDayButton({ date, open }: { date: string; open: (date: string, trigger: HTMLElement) => void }) {
+  return (
+    <button type="button" className="gym-button gym-outline gym-share-trigger"
+      aria-label={`Share card for ${displayDate(date)}`} onClick={event => open(date, event.currentTarget)}>
+      <Share size={17} aria-hidden="true" /> Share card
     </button>
   );
 }
@@ -56,8 +66,10 @@ export default function GymLogger({ token, email }: { token: string; email: stri
   const [removing, setRemoving] = useState<GymRoutine>();
   const [savingRoutine, setSavingRoutine] = useState(false);
   const [lastSavedId, setLastSavedId] = useState<string>();
+  const [shareDay, setShareDay] = useState<{ date: string; pending: GymWorkout[] }>();
   const [resolving, setResolving] = useState(false);
   const routineTrigger = useRef<HTMLElement | null>(null);
+  const shareTrigger = useRef<HTMLElement | null>(null);
   const request = useGymRequest(token);
 
   const applyWorkout = useCallback((workout: GymWorkout) => {
@@ -100,6 +112,15 @@ export default function GymLogger({ token, email }: { token: string; email: stri
     return [...all.values()].filter(workout => !workout.discarded).sort(orderWorkouts);
   }, [journal.journal, library.workouts]);
   const history = workouts.filter(workout => workout.completedAt);
+  const currentDate = today();
+  const historyByDate = new Map<string, GymWorkout[]>();
+  if (view === 'History') {
+    for (const workout of history) {
+      const day = historyByDate.get(workout.date);
+      if (day) day.push(workout);
+      else historyByDate.set(workout.date, [workout]);
+    }
+  }
   const unfinished = workouts.filter(workout => !workout.completedAt && !drafts[workout.id]);
   const localDrafts = Object.values(drafts);
   const lastSaved = workouts.find(workout => workout.id === lastSavedId);
@@ -114,6 +135,14 @@ export default function GymLogger({ token, email }: { token: string; email: stri
   }, [workouts]);
 
   const pending = Object.values(journal.journal);
+  const openShareDay = (date: string, trigger: HTMLElement) => {
+    shareTrigger.current = trigger;
+    setShareDay({ date, pending: pending.map(change => change.draft) });
+  };
+  const closeShareDay = () => {
+    setShareDay(undefined);
+    window.requestAnimationFrame(() => shareTrigger.current?.focus());
+  };
   const conflict = pending.find(change => change.conflict);
   const { syncState } = journal;
   const syncText = syncState === 'syncing' ? 'Syncing…'
@@ -275,7 +304,7 @@ export default function GymLogger({ token, email }: { token: string; email: stri
 
   return (
     <div className="gym-logger">
-      <div hidden={Boolean(routineDraft || removing)}>
+      <div hidden={Boolean(routineDraft || removing || shareDay)}>
         {(journal.deviceError || draftError) && <p role="alert" className="gym-error">{journal.deviceError || draftError}</p>}
         {pending.length > 0 && <div className="gym-sync">
           <span role="status">{syncText}</span>
@@ -319,7 +348,12 @@ export default function GymLogger({ token, email }: { token: string; email: stri
                   </section>
                 )}
                 <section className="gym-start-card" aria-label="New workout">
-                  <h2>{displayDate(today())}</h2>
+                  <div className="gym-row">
+                    <h2>{displayDate(currentDate)}</h2>
+                    {history.some(workout => workout.date === currentDate) && (
+                      <ShareDayButton date={currentDate} open={openShareDay} />
+                    )}
+                  </div>
                   <div className="gym-start-actions">
                     <button className="gym-button gym-primary" type="button" onClick={() => log()}><Plus size={19} /> Log workout</button>
                     {history[0] && <button className="gym-button" type="button" onClick={() => log(history[0])}>
@@ -365,8 +399,17 @@ export default function GymLogger({ token, email }: { token: string; email: stri
                     <CalendarDays size={18} /> Log workout
                   </button>
                 </div>
-                {history.length ? <div>
-                  {history.map(workout => <WorkoutRow key={workout.id} workout={workout} open={() => edit(workout)} />)}
+                {history.length ? <div className="gym-history-days">
+                  {[...historyByDate.entries()].map(([date, day]) => (
+                    <section key={date} aria-label={displayDate(date)}>
+                      <div className="gym-row">
+                        <h3>{displayDate(date)}</h3>
+                        <ShareDayButton date={date} open={openShareDay} />
+                      </div>
+                      {day.map(workout => <WorkoutRow key={workout.id} workout={workout} showDate={false}
+                        open={() => edit(workout)} />)}
+                    </section>
+                  ))}
                 </div> : <div className="gym-empty"><p>{loading ? 'Loading workouts…' : 'Saved workouts appear here.'}</p></div>}
                 {moreError && <p role="alert" className="gym-error">{moreError}</p>}
                 {library.nextOffset !== null && (
@@ -400,6 +443,8 @@ export default function GymLogger({ token, email }: { token: string; email: stri
           </>
         )}
       </div>
+      {shareDay && <WorkoutShareCard date={shareDay.date} pendingWorkouts={shareDay.pending}
+        request={request} back={closeShareDay} />}
       {routineDraft && (
         <GymScreen title="Save as routine" back={leaveRoutineScreen}
           backLabel={editor ? 'Back to workout' : 'Back to Gym'} busy={savingRoutine}>
