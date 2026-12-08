@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Check, ChevronDown, Plus, Trash2, X } from 'lucide-react';
-import { exerciseKey, today, type GymExercise, type GymWorkout } from '../../../lib/gym';
+import { Check, ChevronDown, CornerDownRight, Plus, Trash2, X } from 'lucide-react';
+import { exerciseKey, formatSet, MAX_GYM_DROPS, supportsGymDrops, today, type GymExercise, type GymWorkout } from '../../../lib/gym';
 import ExercisePicker from './ExercisePicker';
 import GymScreen from './GymScreen';
-import { batchSets, emptyBatch, hasBatchInput, workoutFromDraft, type ExerciseDraft, type SetBatch, type WorkoutDraft } from './workoutDraft';
+import { batchSets, emptyBatch, groupSets, hasBatchInput, workoutFromDraft, type DropDraft, type ExerciseDraft, type SetBatch, type WorkoutDraft } from './workoutDraft';
 
 function BatchFields({ batch, exercise, index, update, remove }: {
   batch: SetBatch;
@@ -14,6 +14,18 @@ function BatchFields({ batch, exercise, index, update, remove }: {
 }) {
   const timed = exercise.kind === 'time';
   const weighted = !timed && exercise.kind !== 'bodyweight';
+  const drops = batch.drops ?? [];
+  const canDrop = supportsGymDrops(exercise.kind);
+  const weightLabel = exercise.kind === 'per_hand' ? 'kg / hand' : exercise.kind === 'assisted' ? 'Assist kg' : 'kg';
+
+  const changeDrop = (drop: DropDraft) =>
+    update({ ...batch, drops: drops.map(item => item.id === drop.id ? drop : item) });
+
+  const addDrop = () => {
+    const id = crypto.randomUUID();
+    update({ ...batch, drops: [...drops, { id, weight: '', reps: '' }] });
+    window.requestAnimationFrame(() => document.getElementById(`gym-drop-${id}`)?.focus());
+  };
 
   const field = (key: 'sets' | 'reps' | 'weight' | 'minutes' | 'seconds', label: string, placeholder: string) => (
     <label>
@@ -26,15 +38,43 @@ function BatchFields({ batch, exercise, index, update, remove }: {
   );
 
   return (
-    <div className="gym-batch-row" role="group" aria-label={`${exercise.name}, row ${index + 1}`}>
-      <div className="gym-batch-fields">
-        {field('sets', 'Sets', '1')}
-        {weighted && field('weight',
-          exercise.kind === 'per_hand' ? 'kg / hand' : exercise.kind === 'assisted' ? 'Assist kg' : 'kg', '0')}
-        {timed ? <>{field('minutes', 'Min', '0')}{field('seconds', 'Sec', '0')}</> : field('reps', 'Reps', '10')}
+    <div className="gym-batch-group" role="group" aria-label={`${exercise.name}, row ${index + 1}`}>
+      <div className="gym-batch-row">
+        <div className="gym-batch-fields">
+          {field('sets', 'Sets', '1')}
+          {weighted && field('weight', weightLabel, '0')}
+          {timed ? <>{field('minutes', 'Min', '0')}{field('seconds', 'Sec', '0')}</> : field('reps', 'Reps', '10')}
+        </div>
+        <button type="button" className="gym-icon gym-remove-row" onClick={remove}
+          aria-label={`Remove row ${index + 1} from ${exercise.name}`}><X size={18} /></button>
       </div>
-      <button type="button" className="gym-icon gym-remove-row" onClick={remove}
-        aria-label={`Remove row ${index + 1} from ${exercise.name}`}><X size={18} /></button>
+      {canDrop && (
+        <div className="gym-drops">
+          {drops.map((drop, dropIndex) => (
+            <div className="gym-drop" key={drop.id} role="group" aria-label={`Drop ${dropIndex + 1}`}>
+              <p><CornerDownRight size={16} aria-hidden="true" /> Drop {dropIndex + 1}</p>
+              <div className="gym-batch-row">
+                <div className="gym-batch-fields">
+                  <label>{weightLabel}<input id={`gym-drop-${drop.id}`} value={drop.weight}
+                    inputMode="decimal" maxLength={8} onFocus={event => event.target.select()}
+                    onChange={event => changeDrop({ ...drop, weight: event.target.value })} /></label>
+                  <label>Reps<input value={drop.reps} inputMode="numeric" maxLength={5}
+                    onFocus={event => event.target.select()}
+                    onChange={event => changeDrop({ ...drop, reps: event.target.value })} /></label>
+                </div>
+                <button type="button" className="gym-icon gym-remove-row"
+                  onClick={() => update({ ...batch, drops: drops.filter(item => item.id !== drop.id) })}
+                  aria-label={`Remove drop ${dropIndex + 1}`}><X size={18} /></button>
+              </div>
+            </div>
+          ))}
+          {drops.length > 0 && Number(batch.sets) > 1 && <small>Drops apply to each of these sets.</small>}
+          <button type="button" className="gym-button gym-quiet gym-add-drop" onClick={addDrop}
+            disabled={drops.length >= MAX_GYM_DROPS}>
+            <Plus size={17} aria-hidden="true" /> Add drop
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -127,6 +167,18 @@ export default function WorkoutEditor({ draft, history, library, recent, update,
                         setError('');
                       }} aria-label={`Remove exercise ${exercise.name}`}><Trash2 size={17} /></button>
                     </header>
+                    {previous && (
+                      <details className="gym-last-sets">
+                        <summary><ChevronDown size={17} aria-hidden="true" /> Last time</summary>
+                        <ul>
+                          {groupSets(previous.sets).map(group => (
+                            <li key={group[0].id}>
+                              {group.length} {group.length === 1 ? 'set' : 'sets'} · {formatSet(group[0], exercise.kind)}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                     {exercise.batches.map((batch, index) => (
                       <BatchFields key={batch.id} batch={batch} exercise={exercise} index={index}
                         update={next => updateExercise({

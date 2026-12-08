@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { requireAdminSession } from '../../../lib/api-auth';
 import {
-  exerciseKey, MUSCLE_GROUPS, TRACKING, type GymExercise, type GymKind, type GymRoutine,
+  exerciseKey, MAX_GYM_DROPS, MUSCLE_GROUPS, supportsGymDrops, TRACKING, type GymDrop, type GymExercise, type GymKind, type GymRoutine,
   type GymWorkout, type GymSet,
 } from '../../../lib/gym';
 import { getSupabaseAdmin } from '../../../lib/supabase-admin';
@@ -15,12 +15,15 @@ const workoutFields = `
   id, revision, title, workout_date, started_at, completed_at, duration_minutes, notes, discarded,
   gym_workout_exercises (
     id, position, gym_exercises (name, kind, muscle_group),
-    gym_sets (id, position, weight_kg, reps, seconds)
+    gym_sets (id, position, weight_kg, reps, seconds, drop_steps)
   )
 `;
 
 type ExerciseRow = { name: string; kind: GymKind; muscle_group: GymExercise['group'] };
-type SetRow = { id: string; position: number; weight_kg: number | null; reps: number | null; seconds: number | null };
+type SetRow = {
+  id: string; position: number; weight_kg: number | null; reps: number | null; seconds: number | null;
+  drop_steps: GymDrop[];
+};
 type WorkoutRow = {
   id: string; revision: string; title: string; workout_date: string; started_at: string;
   completed_at: string | null; duration_minutes: number | null; notes: string; discarded: boolean;
@@ -51,7 +54,7 @@ function readWorkout(row: WorkoutRow): GymWorkout {
       ...readExercise(entry.gym_exercises),
       id: entry.id,
       sets: entry.gym_sets.sort((a, b) => a.position - b.position).map(set => ({
-        id: set.id, weightKg: set.weight_kg, reps: set.reps, seconds: set.seconds,
+        id: set.id, weightKg: set.weight_kg, reps: set.reps, seconds: set.seconds, drops: set.drop_steps,
       })),
     })),
   };
@@ -114,13 +117,19 @@ function exerciseFrom(input: Partial<GymExercise> | null | undefined): GymExerci
   return { name, kind: input.kind!, group: input.group ?? null };
 }
 
+const isWeight = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10000 &&
+  Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+
 function validSet(set: GymSet, kind: GymKind): boolean {
   if (!set || !isId(set.id)) return false;
+  if (set.drops !== undefined && (!Array.isArray(set.drops) || set.drops.length > MAX_GYM_DROPS ||
+      (set.drops.length > 0 && !supportsGymDrops(kind)) ||
+      !set.drops.every(drop => drop && isWeight(drop.weightKg) && isInteger(drop.reps, 1, 10000)))) return false;
   if (kind === 'time') return set.weightKg === null && set.reps === null && isInteger(set.seconds, 1, 86400);
   if (set.seconds !== null || !isInteger(set.reps, 1, 10000)) return false;
   if (kind === 'bodyweight') return set.weightKg === null;
-  return typeof set.weightKg === 'number' && Number.isFinite(set.weightKg) && set.weightKg >= 0 &&
-    set.weightKg <= 10000 && Math.abs(set.weightKg * 100 - Math.round(set.weightKg * 100)) < 0.000001;
+  return isWeight(set.weightKg);
 }
 
 const isTimestamp = (value: unknown): value is string =>
@@ -147,7 +156,12 @@ function workoutFrom(input: GymWorkout | undefined) {
     for (const set of entry.sets) {
       if (!validSet(set, exercise.kind) || ids.has(set.id)) return null;
       ids.add(set.id);
-      sets.push({ id: set.id, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds });
+      sets.push({
+        id: set.id, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds,
+        // A client built before drop sets can still edit a workout. An explicit
+        // empty array clears drop steps, while an omitted field leaves them intact.
+        drops: set.drops?.map(({ weightKg, reps }) => ({ weightKg, reps })),
+      });
     }
     exercises.push({ ...exercise, id: entry.id, key: exerciseKey(exercise), sets });
   }

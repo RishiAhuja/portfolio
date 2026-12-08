@@ -16,11 +16,17 @@ export type GymGroup = typeof MUSCLE_GROUPS[number];
 
 export type GymExercise = { name: string; kind: GymKind; group: GymGroup | null };
 
+export const MAX_GYM_DROPS = 8;
+export const supportsGymDrops = (kind: GymKind) => kind === 'weight' || kind === 'per_hand';
+
+export type GymDrop = { weightKg: number; reps: number };
+
 export type GymSet = {
   id: string;
   weightKg: number | null;
   reps: number | null;
   seconds: number | null;
+  drops?: GymDrop[];
 };
 
 export type GymEntry = GymExercise & { id: string; sets: GymSet[] };
@@ -69,14 +75,16 @@ export const setCountLabel = (workout: GymWorkout) => {
   return `${count} ${count === 1 ? 'set' : 'sets'}`;
 };
 
-export const formatSet = ({ weightKg, reps, seconds }: GymSet, kind: GymKind) => {
+export const formatSet = ({ weightKg, reps, seconds, drops }: GymSet, kind: GymKind) => {
   if (seconds !== null) {
     if (seconds < 60) return `${seconds}s`;
     return seconds % 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds / 60}m`;
   }
   if (weightKg === null) return `${reps} reps`;
   const qualifier = kind === 'per_hand' ? ' per hand' : kind === 'assisted' ? ' assisted' : '';
-  return `${weightKg} kg${qualifier} × ${reps}`;
+  return [`${weightKg} kg${qualifier} × ${reps}`,
+    ...(drops ?? []).map(drop => `${drop.weightKg} kg${qualifier} × ${drop.reps}`),
+  ].join(' → ');
 };
 
 export const starterExercises: GymExercise[] = [
